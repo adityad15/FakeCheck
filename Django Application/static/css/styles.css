@@ -1,0 +1,134 @@
+:root {
+    --primary: #3a0ca3;
+    --secondary: #4cc9f0;
+    --accent: #f72585;
+    --dark: #1a1a2e;
+    --light: #f8f9fa;
+    --success: #06d6a0;
+}
+body {
+    /* height: 100%;
+    background-image: url("./background.png");
+   
+  
+    -webkit-background-size: cover;
+    -moz-background-size: cover;
+    -o-background-size: cover;
+  
+    
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: cover; */
+    background-color: var(--dark);
+    color: var(--light);
+    min-height: 100vh;
+    background-image: 
+        radial-gradient(circle at 10% 20%, rgba(58, 12, 163, 0.4) 0%, transparent 30%),
+        radial-gradient(circle at 90% 80%, rgba(76, 201, 240, 0.3) 0%, transparent 40%);
+    overflow-x: hidden;
+}
+.bg {
+    background-color: rgba(255, 255, 255, 0.0); /* Light transparent background */
+    /*background-image: url("./background.png"); /* Optional: Add a background image */
+    background-size: cover; /* Cover the entire area */
+    background-position: center;
+     /* Center the background image */
+}
+
+section {
+    padding-top: 60px;
+}
+
+.width-300 {
+    width: 300px;
+    margin: auto;
+    padding: 20px;
+    box-shadow: 0 0px 9px 2px #000000;
+    background-color: rgba(255, 255, 255, 0.3); /* Transparent background */
+    border-radius: 15px; /* Rounded corners */
+}
+
+.width-400 {
+    width: 500px;
+    margin: auto;
+    padding: 20px;
+    margin-top: 80px;
+    margin-bottom: 150px;
+    box-shadow: 0 0px 9px 2px #000000;
+    background-color: rgba(255, 255, 255, 0.3); /* Transparent background */
+    border-radius: 15px; /* Rounded corners */
+}
+
+.width-500 {
+    width: 500px;
+    margin: auto;
+    padding: 20px;
+    box-shadow: 0 0px 9px 2px #000000;
+    background-color: rgba(255, 255, 255, 0.3); /* Transparent background */
+    border-radius: 15px; /* Rounded corners */
+}
+
+.file-input {
+    background-color: #007bff; /* Attractive background color */
+    color: white; /* Text color */
+    border: none; /* No border */
+    border-radius: 5px; /* Rounded corners */
+    padding: 10px 20px; /* Padding for better spacing */
+    cursor: pointer; /* Pointer cursor on hover */
+}
+
+#videos {
+    display: none;
+}
+
+canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+}
+
+.preprocess {
+    padding-right: 20px;
+    padding-bottom: 50px;
+}
+
+#preprocessed_images {
+    white-space: nowrap;
+    width: auto;
+    height: 250px;
+    padding: 20px;
+    overflow-x: scroll;
+    overflow-y: hidden;
+    box-shadow: 0 0px 9px 2px #ccc;
+}
+
+#faces_images {
+    white-space: nowrap;
+    width: auto;
+    height: 150px;
+    padding: 20px;
+    overflow-x: scroll;
+    overflow-y: hidden;
+    box-shadow: 0 0px 9px 2px #ccc;
+}
+
+.faces {
+    padding-right: 20px;
+    padding-bottom: 50px;
+}
+
+#heatmap_images {
+    white-space: nowrap;
+    width: auto;
+    height: 200px;
+    padding: 20px;
+    overflow-x: scroll;
+    overflow-y: hidden;
+    box-shadow: 0 0px 9px 2px #ccc;
+    margin-bottom: 20px;
+}
+
+.heat-map {
+    padding-right: 20px;
+    padding-bottom: 50px;
+}

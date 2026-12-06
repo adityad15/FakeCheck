@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deepfake Detection - FakeCheck</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+        :root {
+            --ivory: #FAF8F5;
+            --ivory-alt: #F1EDE4;
+            --black: #111111;
+            --black-soft: #1F1F1F;
+            --muted: #5A5A5A;
+            --border: #D8D2C7;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: var(--ivory);
+            color: var(--black);
+            min-height: 100vh;
+        }
+
+        .top-nav {
+            background-color: var(--black);
+            color: var(--ivory);
+            padding: 14px 28px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .brand-logo {
+            text-decoration: none;
+            color: var(--ivory);
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: -0.3px;
+        }
+
+        .brand-logo span {
+            background-color: var(--ivory);
+            color: var(--black);
+            padding: 2px 7px;
+            margin-right: 4px;
+            border-radius: 4px;
+        }
+
+        .nav-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .nav-user {
+            color: #D6D1C7;
+            font-size: 13px;
+        }
+
+        .btn-ivory-outline {
+            border: 1px solid var(--ivory);
+            color: var(--ivory);
+            background: transparent;
+            border-radius: 6px;
+            padding: 6px 14px;
+            font-size: 13px;
+            font-weight: 500;
+            text-decoration: none;
+            transition: background-color 0.2s, color 0.2s;
+        }
+
+        .btn-ivory-outline:hover {
+            background-color: var(--ivory);
+            color: var(--black);
+        }
+
+        .btn-black {
+            background-color: var(--black);
+            color: var(--ivory);
+            border: 1px solid var(--black);
+            border-radius: 6px;
+            padding: 10px 22px;
+            font-size: 14px;
+            font-weight: 600;
+            transition: background-color 0.2s;
+        }
+
+        .btn-black:hover {
+            background-color: var(--black-soft);
+            color: var(--ivory);
+        }
+
+        .btn-black-outline {
+            background-color: transparent;
+            color: var(--black);
+            border: 1px solid var(--black);
+            border-radius: 6px;
+            padding: 10px 22px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s, color 0.2s;
+        }
+
+        .btn-black-outline:hover {
+            background-color: var(--black);
+            color: var(--ivory);
+        }
+
+        .typing-text {
+            margin: 24px auto 0;
+            text-align: center;
+            background-color: var(--black);
+            color: var(--ivory);
+            font-size: 13px;
+            font-weight: 500;
+            padding: 8px 18px;
+            border-radius: 6px;
+            width: fit-content;
+            max-width: 90%;
+            letter-spacing: 0.2px;
+        }
+
+        .main-wrap {
+            padding: 28px 20px 48px;
+        }
+
+        .width-400 {
+            max-width: 520px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background-color: #FFFFFF;
+            border: 2px solid var(--black);
+            border-radius: 10px;
+            padding: 32px;
+            box-shadow: 8px 8px 0 var(--black);
+        }
+
+        .width-400 > video,
+        .width-400 > form {
+            width: 100%;
+        }
+
+        .panel-header {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .panel-title {
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--black);
+            margin: 0;
+        }
+
+        .panel-tag {
+            background-color: var(--ivory-alt);
+            color: var(--black);
+            border: 1px solid var(--border);
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            padding: 3px 8px;
+            border-radius: 4px;
+        }
+
+        #videos {
+            border: 1px solid var(--black);
+            border-radius: 8px;
+            background: #111111;
+        }
+
+        .camera-preview {
+            display: none;
+            width: 100%;
+            margin-top: 16px;
+            border: 1px solid var(--black);
+            border-radius: 8px;
+            background: #111111;
+        }
+
+        .camera-controls {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 18px;
+        }
+
+        .camera-status {
+            margin: 12px 0 0;
+            color: var(--muted);
+            font-size: 13px;
+            text-align: center;
+        }
+
+        .camera-status:empty {
+            display: none;
+        }
+
+        .btn-black.loading {
+            position: relative;
+            pointer-events: none;
+            color: transparent !important;
+        }
+
+        .btn-black.loading::after {
+            content: "";
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 16px;
+            height: 16px;
+            margin: -8px 0 0 -8px;
+            border: 2px solid transparent;
+            border-top-color: var(--ivory);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        @media (max-width: 768px) {
+            .top-nav {
+                padding: 12px 16px;
+            }
+            .width-400 {
+                padding: 20px;
+                box-shadow: 5px 5px 0 var(--black);
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <nav class="top-nav">
+        <a href="{% url 'ml_app:home' %}" class="brand-logo">
+            <span>Fake</span>Check
+        </a>
+        <div class="nav-actions">
+            <a href="{% url 'ml_app:liveness' %}" class="btn-ivory-outline">Face Liveness</a>
+            {% if request.user.is_authenticated %}
+                <span class="nav-user">User: <strong>{{ request.user.username }}</strong></span>
+                <a href="{% url 'ml_app:logout' %}" class="btn-ivory-outline">Logout</a>
+            {% else %}
+                <a href="{% url 'ml_app:home' %}" class="btn-ivory-outline">Home</a>
+            {% endif %}
+        </div>
+    </nav>
+
+    <div class="typing-text" id="typingText">Ready</div>
+
+    <div class="container main-wrap">
+        <div class="row align-items-center justify-content-center">
+            <div class="col-12">
+                <div class="width-400">
+                    <div class="panel-header">
+                        <h1 class="panel-title">Deepfake Video Analysis</h1>
+                        <span class="panel-tag">ResNeXt + LSTM</span>
+                    </div>
+                    <video width="100%" controls id="videos">
+                        <source src="" id="video_source">
+                        Your browser does not support HTML5 video.
+                    </video>
+                    <form class="form text-center" method="POST" enctype="multipart/form-data" name="video-upload" id="video-upload">
+                        {% csrf_token %}
+                        <input type="file" id="upload_video_file" name="upload_video_file" accept="video/*" class="d-none" />
+                        <video id="camera-preview" class="camera-preview" autoplay muted playsinline></video>
+                        <div class="camera-controls">
+                            <label for="upload_video_file" id="choose-file-btn" class="btn-black-outline mb-0">Choose Video</label>
+                            <button type="button" class="btn-black" id="start-recording">Start camera</button>
+                            <button type="button" class="btn-black d-none" id="stop-recording" disabled>Stop recording</button>
+                        </div>
+                        <p id="camera-status" class="camera-status" role="status" aria-live="polite"></p>
+                        <input type="hidden" name="sequence_length" value="60">
+                        <div id="upload-actions" class="camera-controls d-none">
+                            <button id="videoUpload" type="submit" name="submit" class="btn-black">Upload</button>
+                            <button id="resetUpload" type="button" class="btn-black-outline">Reset</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
+    <script>
+        function typeText() {
+            const lines = [
+                'Uploading file...',
+                'Cropping frames...',
+                'Examining frames...',
+                'Calculating confidence...',
+                'Finalizing results...'
+            ];
+            const typingElement = document.getElementById('typingText');
+            typingElement.textContent = '';
+
+            let lineIndex = 0;
+
+            function showNextLine() {
+                if (lineIndex < lines.length) {
+                    typingElement.textContent = lines[lineIndex];
+                    lineIndex++;
+                    if (lineIndex < lines.length) {
+                        setTimeout(showNextLine, 10000);
+                    }
+                }
+            }
+
+            showNextLine();
+        }
+
+        const uploadInput = document.getElementById('upload_video_file');
+        const chooseFileBtn = document.getElementById('choose-file-btn');
+        const uploadActions = document.getElementById('upload-actions');
+        const videoUploadBtn = document.getElementById('videoUpload');
+        const resetUploadBtn = document.getElementById('resetUpload');
+        const cameraPreview = document.getElementById('camera-preview');
+        const startRecordingButton = document.getElementById('start-recording');
+        const stopRecordingButton = document.getElementById('stop-recording');
+        const cameraStatus = document.getElementById('camera-status');
+        let cameraStream = null;
+        let mediaRecorder = null;
+        let recordedChunks = [];
+        let previewUrl = null;
+
+        function showInitialState() {
+            chooseFileBtn.classList.remove('d-none');
+            startRecordingButton.classList.remove('d-none');
+            startRecordingButton.disabled = false;
+            stopRecordingButton.classList.add('d-none');
+            stopRecordingButton.disabled = true;
+            uploadActions.classList.add('d-none');
+        }
+
+        function showRecordingState() {
+            chooseFileBtn.classList.add('d-none');
+            startRecordingButton.classList.add('d-none');
+            stopRecordingButton.classList.remove('d-none');
+            stopRecordingButton.disabled = false;
+            uploadActions.classList.add('d-none');
+        }
+
+        function showUploadReadyState() {
+            chooseFileBtn.classList.add('d-none');
+            startRecordingButton.classList.add('d-none');
+            stopRecordingButton.classList.add('d-none');
+            stopRecordingButton.disabled = true;
+            uploadActions.classList.remove('d-none');
+        }
+
+        resetUploadBtn.addEventListener('click', function() {
+            stopCameraStream();
+            uploadInput.value = '';
+            recordedChunks = [];
+            const videoElement = document.getElementById('videos');
+            const videoSource = document.getElementById('video_source');
+            if (previewUrl) {
+                URL.revokeObjectURL(previewUrl);
+                previewUrl = null;
+            }
+            videoSource.src = '';
+            videoElement.load();
+            cameraStatus.textContent = '';
+            showInitialState();
+        });
+
+        function previewFile(file) {
+            if (file) {
+                const videoElement = document.getElementById('videos');
+                const videoSource = document.getElementById('video_source');
+                if (previewUrl) {
+                    URL.revokeObjectURL(previewUrl);
+                }
+                previewUrl = URL.createObjectURL(file);
+                videoSource.src = previewUrl;
+                videoElement.load();
+            }
+        }
+
+        uploadInput.addEventListener('change', function() {
+            if (this.files && this.files[0]) {
+                previewFile(this.files[0]);
+                showUploadReadyState();
+                cameraStatus.textContent = 'Video selected. Click Upload to analyze it.';
+            }
+        });
+
+        function stopCameraStream() {
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(track => track.stop());
+                cameraStream = null;
+            }
+            cameraPreview.srcObject = null;
+            cameraPreview.style.display = 'none';
+        }
+
+        startRecordingButton.addEventListener('click', async function() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+                cameraStatus.textContent = 'Camera recording is not supported by this browser.';
+                return;
+            }
+
+            startRecordingButton.disabled = true;
+            cameraStatus.textContent = 'Requesting camera access...';
+            try {
+                cameraStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                cameraPreview.srcObject = cameraStream;
+                cameraPreview.style.display = 'block';
+
+                const supportedTypes = [
+                    'video/webm;codecs=vp9',
+                    'video/webm;codecs=vp8',
+                    'video/webm',
+                    'video/mp4'
+                ];
+                const mimeType = supportedTypes.find(type => MediaRecorder.isTypeSupported(type));
+                mediaRecorder = mimeType
+                    ? new MediaRecorder(cameraStream, { mimeType: mimeType })
+                    : new MediaRecorder(cameraStream);
+                recordedChunks = [];
+                mediaRecorder.addEventListener('dataavailable', function(event) {
+                    if (event.data.size > 0) {
+                        recordedChunks.push(event.data);
+                    }
+                });
+                mediaRecorder.addEventListener('stop', function() {
+                    stopCameraStream();
+
+                    if (!recordedChunks.length) {
+                        showInitialState();
+                        cameraStatus.textContent = 'No video was recorded. Please try again.';
+                        return;
+                    }
+
+                    const recordedVideo = new Blob(recordedChunks, { type: mediaRecorder.mimeType });
+                    const extension = recordedVideo.type.includes('mp4') ? 'mp4' : 'webm';
+                    const recordedFile = new File([recordedVideo], 'camera-capture.' + extension, {
+                        type: recordedVideo.type
+                    });
+                    const transfer = new DataTransfer();
+                    transfer.items.add(recordedFile);
+                    uploadInput.files = transfer.files;
+                    previewFile(recordedFile);
+                    showUploadReadyState();
+                    cameraStatus.textContent = 'Recording ready. Click Upload to analyze it.';
+                });
+                mediaRecorder.addEventListener('error', function() {
+                    stopCameraStream();
+                    showInitialState();
+                    cameraStatus.textContent = 'Recording failed. Please try again.';
+                });
+
+                mediaRecorder.start();
+                showRecordingState();
+                cameraStatus.textContent = 'Recording... Select "Stop recording" when finished.';
+            } catch (error) {
+                stopCameraStream();
+                showInitialState();
+                cameraStatus.textContent = error.name === 'NotAllowedError'
+                    ? 'Camera access was denied. Allow camera access and try again.'
+                    : 'Unable to start the camera. Check that it is connected and try again.';
+            }
+        });
+
+        stopRecordingButton.addEventListener('click', function() {
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+                mediaRecorder.stop();
+                cameraStatus.textContent = 'Preparing your recording...';
+            }
+        });
+
+        window.addEventListener('beforeunload', function() {
+            stopCameraStream();
+            if (previewUrl) {
+                URL.revokeObjectURL(previewUrl);
+            }
+        });
+
+        videoUploadBtn.addEventListener('click', function() {
+            this.classList.add('loading');
+            typeText();
+        });
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,286 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fake Check - Deepfake Video Detection</title>
+    <link rel="stylesheet" href="{% static 'css/home.css' %}">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+        :root {
+            --ivory: #FAF8F5;
+            --ivory-alt: #F1EDE4;
+            --black: #111111;
+            --black-soft: #1F1F1F;
+            --muted: #5A5A5A;
+            --border: #D8D2C7;
+        }
+
+        body {
+            background-color: var(--ivory) !important;
+            color: var(--black) !important;
+            min-height: 100vh;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+            overflow-x: hidden;
+        }
+
+        .navbar {
+            background-color: var(--black);
+            color: var(--ivory);
+            padding: 16px 28px !important;
+            border-radius: 10px;
+            margin-top: 20px;
+        }
+
+        .logo {
+            color: var(--ivory) !important;
+            font-weight: 700 !important;
+            text-decoration: none;
+        }
+
+        .logo span {
+            background-color: var(--ivory);
+            color: var(--black) !important;
+            padding: 2px 8px;
+            border-radius: 4px;
+            margin-right: 4px;
+        }
+
+        .hero {
+            padding: 64px 0 48px !important;
+        }
+
+        .hero-title {
+            color: var(--black) !important;
+            font-weight: 700 !important;
+        }
+
+        .hero-title span {
+            background-color: var(--black);
+            color: var(--ivory) !important;
+            padding: 0 10px;
+            border-radius: 6px;
+        }
+
+        .hero-description {
+            color: var(--muted) !important;
+        }
+
+        .cta-btn {
+            background: var(--black) !important;
+            color: var(--ivory) !important;
+            border: 1px solid var(--black) !important;
+            border-radius: 6px !important;
+            box-shadow: none !important;
+            font-weight: 600 !important;
+        }
+
+        .cta-btn:hover {
+            background: var(--black-soft) !important;
+        }
+
+        .cta-btn.secondary {
+            background: transparent !important;
+            color: var(--black) !important;
+            border: 1px solid var(--black) !important;
+        }
+
+        .cta-btn.secondary:hover {
+            background: var(--black) !important;
+            color: var(--ivory) !important;
+        }
+
+        .navbar .cta-btn.secondary {
+            color: var(--ivory) !important;
+            border-color: var(--ivory) !important;
+        }
+
+        .navbar .cta-btn.secondary:hover {
+            background: var(--ivory) !important;
+            color: var(--black) !important;
+        }
+
+        .feature-section {
+            background-color: var(--black);
+            color: var(--ivory);
+            padding: 48px 32px !important;
+            border-radius: 12px;
+            margin-bottom: 48px;
+        }
+
+        .feature-title {
+            color: var(--ivory) !important;
+        }
+
+        .feature-card {
+            background: var(--ivory) !important;
+            color: var(--black) !important;
+            border: 1px solid var(--border) !important;
+            border-radius: 10px !important;
+            box-shadow: none !important;
+        }
+
+        .feature-card h3 {
+            color: var(--black) !important;
+        }
+
+        .feature-card p {
+            color: var(--muted) !important;
+        }
+
+        .auth-container {
+            background: #FFFFFF !important;
+            color: var(--black) !important;
+            border: 2px solid var(--black) !important;
+            box-shadow: 8px 8px 0 var(--black) !important;
+        }
+
+        .auth-container .tab {
+            color: var(--muted) !important;
+        }
+
+        .auth-container .tab.active {
+            color: var(--black) !important;
+            border-bottom: 2px solid var(--black) !important;
+        }
+
+        .auth-container .form-title,
+        .auth-container label {
+            color: var(--black) !important;
+        }
+
+        .auth-container .form-control {
+            background: var(--ivory) !important;
+            color: var(--black) !important;
+            border: 1px solid var(--border) !important;
+        }
+
+        .auth-container .submit-btn {
+            background: var(--black) !important;
+            color: var(--ivory) !important;
+            border-radius: 6px !important;
+        }
+
+        .close-auth-btn {
+            color: var(--black) !important;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <nav class="navbar">
+            <a href="{% url 'ml_app:home' %}" class="logo"><span>Fake</span>Check</a>
+            <div class="nav-links">
+                {% if request.user.is_authenticated %}
+                    <span style="margin-right: 15px; color: #D6D1C7; font-size: 14px;">Hi, <strong>{{ request.user.username }}</strong></span>
+                    <a href="{% url 'ml_app:index' %}" class="cta-btn secondary" style="padding: 6px 16px; font-size: 14px; margin-right: 10px;">Dashboard</a>
+                    <a href="{% url 'ml_app:liveness' %}" class="cta-btn secondary" style="padding: 6px 16px; font-size: 14px; margin-right: 10px;">Face Liveness</a>
+                    <a href="{% url 'ml_app:logout' %}" class="cta-btn" style="padding: 6px 16px; font-size: 14px; border-color: #FAF8F5 !important;">Logout</a>
+                {% else %}
+                    <button id="nav-login-btn" class="cta-btn secondary" style="padding: 6px 18px; font-size: 14px; cursor: pointer;">Sign In</button>
+                {% endif %}
+            </div>
+        </nav>
+
+        <section class="hero">
+            <div class="hero-content">
+                <h1 class="hero-title">Detect <span>Deepfakes</span> with Precision & Confidence</h1>
+                <p class="hero-description">Our AI platform helps you identify manipulated videos and verify real-time face liveness with clarity and accuracy.</p>
+                <a href="#features" class="cta-btn">Learn More</a>
+                {% if request.user.is_authenticated %}
+                    <a href="{% url 'ml_app:index' %}" class="cta-btn secondary">Go to Dashboard</a>
+                {% else %}
+                    <a id="start-btn" class="cta-btn secondary">Get Started</a>
+                {% endif %}
+            </div>
+        </section>
+
+        <section id="features" class="feature-section">
+            <h2 class="feature-title">Why Choose Fake Check</h2>
+            <div class="feature-grid">
+                <div class="feature-card">
+                    <div class="feature-icon">🔍</div>
+                    <h3>Deepfake Detection</h3>
+                    <p>ResNeXt50 + LSTM temporal analysis identifies manipulated video frames with confidence scoring.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">⚡</div>
+                    <h3>Face Liveness</h3>
+                    <p>Real-time LivenessNet CNN and Eye Aspect Ratio (EAR) blink verification prevent spoofing.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">🛡️</div>
+                    <h3>Comprehensive Reports</h3>
+                    <p>Review cropped face frames, class activation heatmaps, and detailed prediction metrics.</p>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <div class="auth-container" id="auth-container" data-has-messages="{% if messages %}true{% else %}false{% endif %}" data-active-tab="{{ active_tab|default:'login' }}">
+        <button type="button" class="close-auth-btn" id="close-auth-btn" title="Close">&times;</button>
+        <div class="tabs">
+            <button class="tab {% if active_tab != 'signup' %}active{% endif %}" data-tab="login">Login</button>
+            <button class="tab {% if active_tab == 'signup' %}active{% endif %}" data-tab="signup">Sign Up</button>
+        </div>
+
+        {% if messages %}
+        <div class="auth-messages">
+            {% for message in messages %}
+            <div class="auth-alert {{ message.tags }}">{{ message }}</div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        <div id="js-client-alert" class="auth-alert danger" style="display: none;"></div>
+
+        <form method="POST" action="" class="auth-form {% if active_tab != 'signup' %}active{% endif %}" id="login-form">
+            <h3 class="form-title">Welcome Back</h3>
+            {% csrf_token %}
+            <input type="hidden" name="form_type" value="login">
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" class="form-control" placeholder="Enter your username" required autocomplete="username">
+            </div>
+
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" class="form-control" placeholder="Enter your password" required autocomplete="current-password">
+            </div>
+
+            <button type="submit" class="submit-btn" id="login-submit-btn">Login</button>
+        </form>
+
+        <form method="POST" action="" class="auth-form {% if active_tab == 'signup' %}active{% endif %}" id="signup-form">
+            <h3 class="form-title">Create Account</h3>
+            {% csrf_token %}
+            <input type="hidden" name="form_type" value="signup">
+            <div class="form-group">
+                <label for="signup-username">Username</label>
+                <input type="text" id="signup-username" name="username" class="form-control" placeholder="Choose a username (min 3 chars)" required autocomplete="username">
+            </div>
+
+            <div class="form-group">
+                <label for="email">Email</label>
+                <input type="email" id="email" name="email" class="form-control" placeholder="Enter your email" required autocomplete="email">
+            </div>
+
+            <div class="form-group">
+                <label for="signup-password">Password</label>
+                <input type="password" id="signup-password" name="password" class="form-control" placeholder="Create a password (min 6 chars)" required autocomplete="new-password">
+            </div>
+
+            <div class="form-group">
+                <label for="confirm-password">Confirm Password</label>
+                <input type="password" id="confirm-password" name="confirm_password" class="form-control" placeholder="Confirm your password" required autocomplete="new-password">
+            </div>
+
+            <button type="submit" class="submit-btn" id="signup-submit-btn">Sign Up</button>
+        </form>
+    </div>
+
+    <script src="{% static 'js/home.js' %}"></script>
+</body>
+</html>

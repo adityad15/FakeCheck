@@ -1,0 +1,395 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Face Liveness Detection - FakeCheck</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+        :root {
+            --ivory: #FAF8F5;
+            --ivory-alt: #F1EDE4;
+            --black: #111111;
+            --black-soft: #1F1F1F;
+            --muted: #5A5A5A;
+            --border: #D8D2C7;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: var(--ivory);
+            color: var(--black);
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        .top-nav {
+            background-color: var(--black);
+            color: var(--ivory);
+            padding: 14px 28px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .brand-logo {
+            text-decoration: none;
+            color: var(--ivory);
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: -0.3px;
+        }
+
+        .brand-logo span {
+            background-color: var(--ivory);
+            color: var(--black);
+            padding: 2px 7px;
+            margin-right: 4px;
+            border-radius: 4px;
+        }
+
+        .nav-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .nav-user {
+            color: #D6D1C7;
+            font-size: 13px;
+        }
+
+        .btn-ivory-outline {
+            border: 1px solid var(--ivory);
+            color: var(--ivory);
+            background: transparent;
+            border-radius: 6px;
+            padding: 6px 14px;
+            font-size: 13px;
+            font-weight: 500;
+            text-decoration: none;
+            transition: background-color 0.2s, color 0.2s;
+        }
+
+        .btn-ivory-outline:hover {
+            background-color: var(--ivory);
+            color: var(--black);
+        }
+
+        .btn-black {
+            background-color: var(--black);
+            color: var(--ivory);
+            border: 1px solid var(--black);
+            border-radius: 6px;
+            padding: 9px 20px;
+            font-size: 14px;
+            font-weight: 600;
+            transition: background-color 0.2s;
+        }
+
+        .btn-black:hover:not(:disabled) {
+            background-color: var(--black-soft);
+            color: var(--ivory);
+        }
+
+        .btn-black:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        .btn-black-outline {
+            background-color: transparent;
+            color: var(--black);
+            border: 1px solid var(--black);
+            border-radius: 6px;
+            padding: 9px 20px;
+            font-size: 14px;
+            font-weight: 600;
+            transition: background-color 0.2s, color 0.2s;
+        }
+
+        .btn-black-outline:hover:not(:disabled) {
+            background-color: var(--black);
+            color: var(--ivory);
+        }
+
+        .btn-black-outline:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        .liveness-card {
+            background-color: #FFFFFF;
+            border: 2px solid var(--black);
+            border-radius: 10px;
+            padding: 28px;
+            box-shadow: 8px 8px 0 var(--black);
+        }
+
+        .video-stage {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin: 0 auto;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid var(--black);
+            background: var(--black);
+            aspect-ratio: 4 / 3;
+        }
+
+        #live-video, #overlay-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .metric-pill {
+            background-color: var(--ivory-alt);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px 14px;
+            text-align: center;
+        }
+
+        .metric-pill.dark {
+            background-color: var(--black);
+            border-color: var(--black);
+            color: var(--ivory);
+        }
+
+        .metric-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: var(--muted);
+            font-weight: 600;
+        }
+
+        .metric-pill.dark .metric-label {
+            color: #D6D1C7;
+        }
+
+        .metric-value {
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--black);
+            margin-top: 2px;
+        }
+
+        .metric-pill.dark .metric-value {
+            color: var(--ivory);
+        }
+    </style>
+</head>
+<body>
+    <nav class="top-nav">
+        <a href="{% url 'ml_app:home' %}" class="brand-logo">
+            <span>Fake</span>Check
+        </a>
+        <div class="nav-actions">
+            <a href="{% url 'ml_app:index' %}" class="btn-ivory-outline">Deepfake Detection</a>
+            {% if request.user.is_authenticated %}
+                <span class="nav-user">User: <strong>{{ request.user.username }}</strong></span>
+                <a href="{% url 'ml_app:logout' %}" class="btn-ivory-outline">Logout</a>
+            {% else %}
+                <a href="{% url 'ml_app:home' %}" class="btn-ivory-outline">Home</a>
+            {% endif %}
+        </div>
+    </nav>
+
+    <div class="container py-4">
+        <div class="text-center mb-4">
+            <h2 class="fw-bold mb-1">Face Liveness Detection</h2>
+            <p class="text-muted mb-0" style="font-size: 14px;">
+                Real-time anti-spoofing using <strong>LivenessNet</strong> (PyTorch 32&times;32 CNN) and <strong>Eye Aspect Ratio (EAR)</strong> blink verification
+            </p>
+        </div>
+
+        {% if error %}
+            <div class="alert alert-danger">{{ error }}</div>
+        {% endif %}
+
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <div class="liveness-card">
+                    <div class="video-stage mb-3">
+                        <video id="live-video" autoplay muted playsinline></video>
+                        <canvas id="overlay-canvas"></canvas>
+                    </div>
+                    <div class="d-flex justify-content-center gap-2 mb-3">
+                        <button type="button" id="start-live" class="btn-black">Start Camera</button>
+                        <button type="button" id="stop-live" class="btn-black-outline" disabled>Stop Camera</button>
+                        <button type="button" id="reset-blinks" class="btn-black-outline">Reset Blinks</button>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-4">
+                            <div class="metric-pill dark">
+                                <div class="metric-label">Status</div>
+                                <div class="metric-value" id="live-label">IDLE</div>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="metric-pill">
+                                <div class="metric-label">Confidence</div>
+                                <div class="metric-value" id="live-confidence">--</div>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="metric-pill">
+                                <div class="metric-label">Blinks (EAR)</div>
+                                <div class="metric-value" id="live-blinks">0</div>
+                            </div>
+                        </div>
+                    </div>
+                    <p id="live-status" class="text-center mt-3 mb-0 small text-muted">
+                        Start the camera and blink naturally to verify liveness.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <canvas id="capture-canvas" style="display: none;"></canvas>
+
+    <script>
+        const videoEl = document.getElementById('live-video');
+        const overlayCanvas = document.getElementById('overlay-canvas');
+        const overlayCtx = overlayCanvas.getContext('2d');
+        const captureCanvas = document.getElementById('capture-canvas');
+        const captureCtx = captureCanvas.getContext('2d');
+
+        const startBtn = document.getElementById('start-live');
+        const stopBtn = document.getElementById('stop-live');
+        const resetBtn = document.getElementById('reset-blinks');
+        const statusEl = document.getElementById('live-status');
+        const labelEl = document.getElementById('live-label');
+        const confEl = document.getElementById('live-confidence');
+        const blinksEl = document.getElementById('live-blinks');
+
+        let stream = null;
+        let timerId = null;
+        let inFlight = false;
+
+        function getCookie(name) {
+            const match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
+            return match ? decodeURIComponent(match[2]) : '';
+        }
+
+        function drawOverlay(data) {
+            overlayCanvas.width = videoEl.clientWidth || 600;
+            overlayCanvas.height = videoEl.clientHeight || 450;
+            overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+            if (data.face_detected && data.box && data.frame_width && data.frame_height) {
+                const scaleX = overlayCanvas.width / data.frame_width;
+                const scaleY = overlayCanvas.height / data.frame_height;
+                const [sx, sy, ex, ey] = data.box;
+                const x = sx * scaleX;
+                const y = sy * scaleY;
+                const w = (ex - sx) * scaleX;
+                const h = (ey - sy) * scaleY;
+
+                const color = data.label === 'REAL' ? '#16A34A' : (data.label === 'PENDING BLINK' ? '#FAF8F5' : '#DC2626');
+                overlayCtx.strokeStyle = color;
+                overlayCtx.lineWidth = 3;
+                overlayCtx.strokeRect(x, y, w, h);
+
+                overlayCtx.fillStyle = color;
+                overlayCtx.font = 'bold 14px Inter, sans-serif';
+                overlayCtx.fillText(`${data.label} (${data.confidence}%)`, x, Math.max(18, y - 8));
+            }
+        }
+
+        async function sendFrame() {
+            if (!stream || inFlight || videoEl.readyState < 2) return;
+            inFlight = true;
+            try {
+                captureCanvas.width = 480;
+                captureCanvas.height = Math.round((videoEl.videoHeight / Math.max(1, videoEl.videoWidth)) * 480) || 360;
+                captureCtx.drawImage(videoEl, 0, 0, captureCanvas.width, captureCanvas.height);
+                const dataUrl = captureCanvas.toDataURL('image/jpeg', 0.75);
+
+                const res = await fetch("{% url 'ml_app:liveness_analyze_frame' %}", {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken'),
+                    },
+                    body: JSON.stringify({ image: dataUrl }),
+                });
+
+                if (res.ok) {
+                    const data = await res.json();
+                    labelEl.textContent = data.label;
+                    confEl.textContent = data.face_detected ? `${data.confidence}%` : '--';
+                    blinksEl.textContent = data.total_blinks;
+                    drawOverlay(data);
+                    statusEl.textContent = data.ear_left !== null
+                        ? `EAR (L/R): ${data.ear_left} / ${data.ear_right} | Blinks: ${data.total_blinks}`
+                        : 'Position your face clearly in front of the camera.';
+                }
+            } catch (err) {
+                console.error(err);
+            } finally {
+                inFlight = false;
+            }
+        }
+
+        function stopCamera() {
+            if (timerId) {
+                clearInterval(timerId);
+                timerId = null;
+            }
+            if (stream) {
+                stream.getTracks().forEach(t => t.stop());
+                stream = null;
+            }
+            videoEl.srcObject = null;
+            overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+            startBtn.disabled = false;
+            stopBtn.disabled = true;
+        }
+
+        startBtn.addEventListener('click', async () => {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                videoEl.srcObject = stream;
+                startBtn.disabled = true;
+                stopBtn.disabled = false;
+                statusEl.textContent = 'Live liveness detection running...';
+                timerId = setInterval(sendFrame, 450);
+            } catch (err) {
+                statusEl.textContent = 'Unable to access webcam. Please allow camera permissions.';
+            }
+        });
+
+        stopBtn.addEventListener('click', () => {
+            stopCamera();
+            statusEl.textContent = 'Camera stopped.';
+        });
+
+        resetBtn.addEventListener('click', async () => {
+            await fetch("{% url 'ml_app:liveness_analyze_frame' %}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken'),
+                },
+                body: JSON.stringify({ reset: true }),
+            });
+            blinksEl.textContent = '0';
+            labelEl.textContent = 'IDLE';
+            confEl.textContent = '--';
+        });
+
+        window.addEventListener('beforeunload', stopCamera);
+    </script>
+</body>
+</html>

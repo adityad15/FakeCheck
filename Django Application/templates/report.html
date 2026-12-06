@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% load static %}
+
+
+{% block content %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<div class="container mt-4">
+    <h2 class="text-center mb-4">Deepfake Detection Report</h2>
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card border-primary shadow-sm">
+                <div class="card-header bg-primary text-white">
+                    <h4>Detailed Detection Report</h4>
+                </div>
+                <div class="card-body text-dark">
+                    <p><strong>Detection Result:</strong> 
+                        <span class="badge {% if output == 'REAL' %}bg-success{% else %}bg-danger{% endif %} p-2 fs-5">
+                            {{ output }}
+                        </span>
+                    </p>
+                    
+                    <!-- <p><strong>Model Accuracy:</strong> <span class="fw-bold">{{ confi_of_pred  }}%</span></p>
+                    <p><strong>Confidence of Prediction:</strong> <span class="fw-bold">{{ confi_of_pred }}</span></p> -->
+                    {% if num_frames %}
+                    <p><strong>Number of Frames:</strong> <span class="fw-bold">{{ num_frames }}</span></p>
+                    <p><strong>Video Splitting Time:</strong> <span class="fw-bold">{{ video_splitting_time }} seconds</span></p>
+                    <p><strong>Face Cropping Time:</strong> <span class="fw-bold">{{ face_cropping_time }} seconds</span></p>
+                    <p><strong>Prediction Time:</strong> <span class="fw-bold">{{ prediction_time }} seconds</span></p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+<div class="container mt-4">
+    
+    <div class="row mb-4">
+        <div class="col-md-6 d-flex justify-content-center align-items-center">
+            <div class="bg-white p-3 rounded shadow d-flex flex-column align-items-center" style="width: 700px; height: 600px;">
+                <div class="card-header bg-info text-white text-center mb-3 rounded" style="width: 100%;">
+                    <h5>Model Accuracy Bar Chart</h5>
+                </div>
+                <canvas id="confidenceBarChart" width="180" height="180" style="margin-top: 90px; margin-left: 30px;"></canvas>
+            </div>
+        </div>
+        <div class="col-md-6 d-flex justify-content-center align-items-center">
+            <div class="bg-white p-3 rounded shadow d-flex flex-column align-items-center" style="width: 700px; height: 600px;">
+                <div class="card-header bg-info text-white text-center mb-3 rounded" style="width: 100%;">
+                    <h5>Heatmap Animation</h5>
+                </div>
+                <img src="/uploaded_images/{{ heatmap_gif }}" alt="Heatmap Animation" class="img-fluid" style="height: 600px; max-width: 100%; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.15);">
+            </div>
+        </div>
+    </div>
+
+    <!-- Detection Process Details section removed, restoring it -->
+    <div class="row mt-5" id="reportContent">
+        <div class="col-12">
+            <div class="card border-secondary shadow-sm">
+                <div class="card-header bg-secondary text-white">
+                    <h4>Detection Process Details</h4>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted">
+                        This detection process involves analyzing the selected video frame using a deepfake detection model. The model evaluates the frame and provides a confidence score indicating the likelihood of the video being real or fake. The model accuracy score represents the overall reliability of the detection model based on its training and validation results. The confidence bar chart visualizes the model's confidence in the current detection, while the pie chart breaks down the overall detection results distribution. This comprehensive report helps users understand the detection outcome and the model's performance.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    
+</div>
+
+<script type="text/javascript">
+    const accuracyScore = parseFloat('{{ accuracy_score|default:"0"|floatformat:2 }}');
+    const confidence = parseFloat('{{ confidence|default:"0"|floatformat:2 }}');
+    const predictionTime = parseFloat('{{ prediction_time|default:"0"|floatformat:2 }}');
+    const output = '{{ output|escapejs }}';
+    
+    console.log("Debug: accuracyScore =", accuracyScore, "confidence =", confidence, "output =", output);
+    
+    const ctxBar = document.getElementById('confidenceBarChart').getContext('2d');
+    const confidenceBarChart = new Chart(ctxBar, {
+        type: 'bar',
+        data: {
+            labels: ['Confidence', 'Prediction Time'],
+            datasets: [{
+                label: 'Score',
+                data: [confidence, predictionTime],
+                backgroundColor: [
+                    'rgba(54, 162, 235, 0.7)',
+                    'rgba(255, 206, 86, 0.7)'
+                ],
+                borderColor: [
+                    'rgba(54, 162, 235, 1)',
+                    'rgba(255, 206, 86, 1)'
+                ],
+                borderWidth: 1,
+                maxBarThickness: 50
+            }]
+        },
+        options: {
+            scales: {
+                x: {
+                    title: {
+                        display: true,
+                        text: 'Model Accuracy'
+                    }
+                },
+                y: {
+                    beginAtZero: true,
+                    max: Math.max(confidence, predictionTime) ,
+                    title: {
+                        display: true,
+                        text: 'Prediction Time vs Accuracy'
+                    }
+                }
+            },
+            plugins: {
+                legend: {
+                    display: false
+                }
+            }
+        }
+    });
+    
+    </script>
+{% endblock %}
