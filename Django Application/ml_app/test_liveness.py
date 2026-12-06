@@ -8,11 +8,14 @@ from django.test import Client, SimpleTestCase, TestCase
 from django.urls import reverse
 
 from .liveness import (
+    ALLOWED_CHALLENGE_TYPES,
     LivenessNet,
     NO_FACE_RESET_FRAMES,
     _heuristic_liveness_score,
     analyze_frame_liveness,
+    evaluate_challenge_step,
     eye_aspect_ratio,
+    generate_liveness_challenge,
 )
 
 
@@ -43,6 +46,52 @@ class LivenessArchitectureTests(SimpleTestCase):
         self.assertFalse(result["face_detected"])
         self.assertEqual(result["label"], "NO FACE")
         self.assertEqual(result["total_blinks"], 0)
+
+    def test_generate_liveness_challenge_returns_three_unique_steps(self):
+        challenge = generate_liveness_challenge()
+        self.assertTrue(challenge["nonce"])
+        self.assertEqual(len(challenge["sequence"]), 3)
+        self.assertEqual(len(set(challenge["sequence"])), 3)
+        for step in challenge["sequence"]:
+            self.assertIn(step, ALLOWED_CHALLENGE_TYPES)
+
+    def test_evaluate_challenge_steps_from_landmarks(self):
+        landmarks = np.zeros((68, 2), dtype=np.float32)
+        # Eyes: right eye (36..41) around x=100,y=100; left eye (42..47) around x=200,y=100
+        landmarks[36:42] = [100, 100]
+        landmarks[42:48] = [200, 100]
+        # Mouth corners (48, 54) at y=200
+        landmarks[48] = [115, 200]
+        landmarks[54] = [185, 200]
+        # Neutral nose tip (30)
+        landmarks[30] = [150, 155]
+
+        self.assertTrue(evaluate_challenge_step(landmarks, True, "blink"))
+        self.assertFalse(evaluate_challenge_step(landmarks, False, "blink"))
+
+        # Turn head left / right (user's left -> larger image x; user's right -> smaller image x)
+        left_lm = landmarks.copy()
+        left_lm[30, 0] = 180
+        self.assertTrue(evaluate_challenge_step(left_lm, False, "left"))
+
+        right_lm = landmarks.copy()
+        right_lm[30, 0] = 120
+        self.assertTrue(evaluate_challenge_step(right_lm, False, "right"))
+
+        # Look up / down
+        up_lm = landmarks.copy()
+        up_lm[30, 1] = 130
+        self.assertTrue(evaluate_challenge_step(up_lm, False, "up"))
+
+        down_lm = landmarks.copy()
+        down_lm[30, 1] = 180
+        self.assertTrue(evaluate_challenge_step(down_lm, False, "down"))
+
+        # Smile (widened mouth corners relative to inter-ocular distance 100)
+        smile_lm = landmarks.copy()
+        smile_lm[48] = [100, 200]
+        smile_lm[54] = [200, 200]
+        self.assertTrue(evaluate_challenge_step(smile_lm, False, "smile"))
         self.assertIn("blink_state", result)
 
     def test_glare_and_moire_screen_scores_as_spoof(self):
@@ -66,6 +115,52 @@ class LivenessArchitectureTests(SimpleTestCase):
             result = analyze_frame_liveness(blank_frame, blink_state=state)
             state = result["blink_state"]
         self.assertEqual(result["total_blinks"], 0)
+
+    def test_generate_liveness_challenge_returns_three_unique_steps(self):
+        challenge = generate_liveness_challenge()
+        self.assertTrue(challenge["nonce"])
+        self.assertEqual(len(challenge["sequence"]), 3)
+        self.assertEqual(len(set(challenge["sequence"])), 3)
+        for step in challenge["sequence"]:
+            self.assertIn(step, ALLOWED_CHALLENGE_TYPES)
+
+    def test_evaluate_challenge_steps_from_landmarks(self):
+        landmarks = np.zeros((68, 2), dtype=np.float32)
+        # Eyes: right eye (36..41) around x=100,y=100; left eye (42..47) around x=200,y=100
+        landmarks[36:42] = [100, 100]
+        landmarks[42:48] = [200, 100]
+        # Mouth corners (48, 54) at y=200
+        landmarks[48] = [115, 200]
+        landmarks[54] = [185, 200]
+        # Neutral nose tip (30)
+        landmarks[30] = [150, 155]
+
+        self.assertTrue(evaluate_challenge_step(landmarks, True, "blink"))
+        self.assertFalse(evaluate_challenge_step(landmarks, False, "blink"))
+
+        # Turn head left / right (user's left -> larger image x; user's right -> smaller image x)
+        left_lm = landmarks.copy()
+        left_lm[30, 0] = 180
+        self.assertTrue(evaluate_challenge_step(left_lm, False, "left"))
+
+        right_lm = landmarks.copy()
+        right_lm[30, 0] = 120
+        self.assertTrue(evaluate_challenge_step(right_lm, False, "right"))
+
+        # Look up / down
+        up_lm = landmarks.copy()
+        up_lm[30, 1] = 130
+        self.assertTrue(evaluate_challenge_step(up_lm, False, "up"))
+
+        down_lm = landmarks.copy()
+        down_lm[30, 1] = 180
+        self.assertTrue(evaluate_challenge_step(down_lm, False, "down"))
+
+        # Smile (widened mouth corners relative to inter-ocular distance 100)
+        smile_lm = landmarks.copy()
+        smile_lm[48] = [100, 200]
+        smile_lm[54] = [200, 200]
+        self.assertTrue(evaluate_challenge_step(smile_lm, False, "smile"))
 
 
 class LivenessEndpointsTests(TestCase):
@@ -97,3 +192,16 @@ class LivenessEndpointsTests(TestCase):
         payload = response.json()
         self.assertEqual(payload["label"], "NO FACE")
         self.assertFalse(payload["face_detected"])
+        self.assertIn("challenge", payload)
+        self.assertEqual(len(payload["challenge"]["sequence"]), 3)
+
+    def test_analyze_frame_reset_generates_new_challenge(self):
+        response = self.client.post(
+            reverse("ml_app:liveness_analyze_frame"),
+            data=json.dumps({"reset": True}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["reset"])
+        self.assertEqual(len(payload["challenge"]["sequence"]), 3)

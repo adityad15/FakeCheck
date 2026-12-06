@@ -1,5 +1,5 @@
 """
-Django views for real-time Face Liveness Detection.
+Django views for real-time Face Liveness Detection with randomized challenges.
 Kept separate from views.py so existing deepfake detection code remains untouched.
 """
 
@@ -12,25 +12,50 @@ from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_POST
 
-from .liveness import analyze_frame_liveness
+from .liveness import (
+    CHALLENGE_PROMPTS,
+    analyze_frame_liveness,
+    generate_liveness_challenge,
+)
 
 
-def liveness_page(request):
-    """Render the real-time Face Liveness Detection page and reset blink state."""
-    request.session["liveness_blink_state"] = {
+def _reset_session_liveness(request):
+    blink_state = {
         "counter_left": 0,
         "counter_right": 0,
         "total_left": 0,
         "total_right": 0,
+        "no_face_frames": 0,
+        "frames_since_blink": 0,
     }
-    return render(request, "liveness.html")
+    challenge_state = generate_liveness_challenge()
+    request.session["liveness_blink_state"] = blink_state
+    request.session["liveness_challenge_state"] = challenge_state
+    return blink_state, challenge_state
+
+
+def liveness_page(request):
+    """Render the real-time Face Liveness Detection page with a fresh challenge."""
+    _, challenge_state = _reset_session_liveness(request)
+    steps = [
+        {"key": step, "label": CHALLENGE_PROMPTS.get(step, step)}
+        for step in challenge_state["sequence"]
+    ]
+    return render(
+        request,
+        "liveness.html",
+        {
+            "challenge_steps": steps,
+            "first_prompt": steps[0]["label"] if steps else "",
+        },
+    )
 
 
 @require_POST
 def liveness_analyze_frame(request):
     """
-    Analyze a single base64-encoded webcam frame for real-time face liveness
-    and EAR blink detection.
+    Analyze a single base64-encoded webcam frame for real-time face liveness,
+    EAR blink detection, and randomized challenge progression.
     """
     try:
         payload = json.loads(request.body.decode("utf-8"))
@@ -38,13 +63,23 @@ def liveness_analyze_frame(request):
         return JsonResponse({"error": "Invalid JSON payload."}, status=400)
 
     if payload.get("reset"):
-        request.session["liveness_blink_state"] = {
-            "counter_left": 0,
-            "counter_right": 0,
-            "total_left": 0,
-            "total_right": 0,
-        }
-        return JsonResponse({"reset": True})
+        _, challenge_state = _reset_session_liveness(request)
+        seq = challenge_state["sequence"]
+        return JsonResponse(
+            {
+                "reset": True,
+                "challenge": {
+                    "nonce": challenge_state["nonce"],
+                    "sequence": seq,
+                    "current_index": 0,
+                    "current_challenge": seq[0] if seq else None,
+                    "current_prompt": CHALLENGE_PROMPTS.get(seq[0], "") if seq else "",
+                    "completed_steps": [],
+                    "all_completed": False,
+                    "prompts": CHALLENGE_PROMPTS,
+                },
+            }
+        )
 
     image_data = payload.get("image", "")
     if not image_data:
@@ -63,13 +98,14 @@ def liveness_analyze_frame(request):
     if frame_bgr is None:
         return JsonResponse({"error": "Invalid image data."}, status=400)
 
-    blink_state = request.session.get("liveness_blink_state") or {
-        "counter_left": 0,
-        "counter_right": 0,
-        "total_left": 0,
-        "total_right": 0,
-    }
+    blink_state = request.session.get("liveness_blink_state")
+    challenge_state = request.session.get("liveness_challenge_state")
 
-    result = analyze_frame_liveness(frame_bgr, blink_state=blink_state)
+    result = analyze_frame_liveness(
+        frame_bgr,
+        blink_state=blink_state,
+        challenge_state=challenge_state,
+    )
     request.session["liveness_blink_state"] = result.pop("blink_state")
+    request.session["liveness_challenge_state"] = result.pop("challenge_state")
     return JsonResponse(result)

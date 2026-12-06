@@ -27,6 +27,7 @@
         }
 
         .top-nav {
+            width: 100%;
             background-color: var(--black);
             color: var(--ivory);
             padding: 14px 28px;
@@ -150,6 +151,10 @@
             object-fit: cover;
         }
 
+        #live-video {
+            transform: scaleX(-1);
+        }
+
         .metric-pill {
             background-color: var(--ivory-alt);
             border: 1px solid var(--border);
@@ -186,6 +191,52 @@
         .metric-pill.dark .metric-value {
             color: var(--ivory);
         }
+
+        .challenge-banner {
+            background-color: var(--black);
+            color: var(--ivory);
+            border-radius: 8px;
+            padding: 12px 16px;
+            margin-bottom: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .challenge-prompt {
+            font-size: 14px;
+            font-weight: 600;
+            text-align: center;
+        }
+
+        .challenge-steps {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .challenge-step {
+            font-size: 12px;
+            font-weight: 600;
+            padding: 5px 12px;
+            border-radius: 6px;
+            border: 1px solid #444444;
+            color: #B8B3A8;
+            background: transparent;
+        }
+
+        .challenge-step.active {
+            background-color: var(--ivory);
+            color: var(--black);
+            border-color: var(--ivory);
+        }
+
+        .challenge-step.done {
+            background-color: #166534;
+            color: #FFFFFF;
+            border-color: #166534;
+        }
     </style>
 </head>
 <body>
@@ -219,6 +270,18 @@
         <div class="row justify-content-center">
             <div class="col-lg-8">
                 <div class="liveness-card">
+                    <div class="challenge-banner">
+                        <div class="challenge-prompt" id="challenge-prompt">
+                            {% if first_prompt %}Challenge: {{ first_prompt }}{% else %}Challenge Ready{% endif %}
+                        </div>
+                        <div class="challenge-steps" id="challenge-steps">
+                            {% for step in challenge_steps %}
+                                <span class="challenge-step {% if forloop.first %}active{% endif %}" data-step-index="{{ forloop.counter0 }}">
+                                    {{ forloop.counter }}. {{ step.label }}
+                                </span>
+                            {% endfor %}
+                        </div>
+                    </div>
                     <div class="video-stage mb-3">
                         <video id="live-video" autoplay muted playsinline></video>
                         <canvas id="overlay-canvas"></canvas>
@@ -226,7 +289,7 @@
                     <div class="d-flex justify-content-center gap-2 mb-3">
                         <button type="button" id="start-live" class="btn-black">Start Camera</button>
                         <button type="button" id="stop-live" class="btn-black-outline" disabled>Stop Camera</button>
-                        <button type="button" id="reset-blinks" class="btn-black-outline">Reset Blinks</button>
+                        <button type="button" id="reset-blinks" class="btn-black-outline">New Challenge</button>
                     </div>
                     <div class="row g-2">
                         <div class="col-4">
@@ -272,10 +335,36 @@
         const labelEl = document.getElementById('live-label');
         const confEl = document.getElementById('live-confidence');
         const blinksEl = document.getElementById('live-blinks');
+        const challengePromptEl = document.getElementById('challenge-prompt');
+        const challengeStepsEl = document.getElementById('challenge-steps');
 
         let stream = null;
         let timerId = null;
         let inFlight = false;
+
+        function renderChallenge(challenge) {
+            if (!challenge || !Array.isArray(challenge.sequence)) return;
+            const prompts = challenge.prompts || {};
+            if (challenge.all_completed) {
+                challengePromptEl.textContent = 'All Challenges Verified';
+            } else if (challenge.current_prompt) {
+                challengePromptEl.textContent = `Step ${challenge.current_index + 1} of ${challenge.sequence.length}: ${challenge.current_prompt}`;
+            }
+
+            challengeStepsEl.innerHTML = '';
+            challenge.sequence.forEach((stepKey, idx) => {
+                const span = document.createElement('span');
+                span.className = 'challenge-step';
+                if (idx < challenge.current_index || challenge.all_completed) {
+                    span.classList.add('done');
+                } else if (idx === challenge.current_index) {
+                    span.classList.add('active');
+                }
+                const label = prompts[stepKey] || stepKey;
+                span.textContent = `${idx + 1}. ${label}`;
+                challengeStepsEl.appendChild(span);
+            });
+        }
 
         function getCookie(name) {
             const match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
@@ -291,12 +380,12 @@
                 const scaleX = overlayCanvas.width / data.frame_width;
                 const scaleY = overlayCanvas.height / data.frame_height;
                 const [sx, sy, ex, ey] = data.box;
-                const x = sx * scaleX;
-                const y = sy * scaleY;
                 const w = (ex - sx) * scaleX;
                 const h = (ey - sy) * scaleY;
+                const x = overlayCanvas.width - (ex * scaleX);
+                const y = sy * scaleY;
 
-                const color = data.label === 'REAL' ? '#16A34A' : (data.label === 'PENDING BLINK' ? '#FAF8F5' : '#DC2626');
+                const color = data.label === 'REAL' ? '#16A34A' : (data.label === 'CHALLENGE' ? '#FAF8F5' : '#DC2626');
                 overlayCtx.strokeStyle = color;
                 overlayCtx.lineWidth = 3;
                 overlayCtx.strokeRect(x, y, w, h);
@@ -330,10 +419,19 @@
                     labelEl.textContent = data.label;
                     confEl.textContent = data.face_detected ? `${data.confidence}%` : '--';
                     blinksEl.textContent = data.total_blinks;
+                    if (data.challenge) {
+                        renderChallenge(data.challenge);
+                    }
                     drawOverlay(data);
-                    statusEl.textContent = data.ear_left !== null
-                        ? `EAR (L/R): ${data.ear_left} / ${data.ear_right} | Blinks: ${data.total_blinks}`
-                        : 'Position your face clearly in front of the camera.';
+                    if (data.label === 'SPOOF') {
+                        statusEl.textContent = 'Spoof or static screen detected.';
+                    } else if (data.label === 'REAL') {
+                        statusEl.textContent = `Liveness verified! Blinks: ${data.total_blinks}`;
+                    } else if (data.challenge && data.challenge.current_prompt && data.face_detected) {
+                        statusEl.textContent = `Perform action: ${data.challenge.current_prompt} | EAR (L/R): ${data.ear_left} / ${data.ear_right}`;
+                    } else {
+                        statusEl.textContent = 'Position your face clearly in front of the camera.';
+                    }
                 }
             } catch (err) {
                 console.error(err);
@@ -364,7 +462,7 @@
                 startBtn.disabled = true;
                 stopBtn.disabled = false;
                 statusEl.textContent = 'Live liveness detection running...';
-                timerId = setInterval(sendFrame, 450);
+                timerId = setInterval(sendFrame, 150);
             } catch (err) {
                 statusEl.textContent = 'Unable to access webcam. Please allow camera permissions.';
             }
@@ -376,7 +474,7 @@
         });
 
         resetBtn.addEventListener('click', async () => {
-            await fetch("{% url 'ml_app:liveness_analyze_frame' %}", {
+            const res = await fetch("{% url 'ml_app:liveness_analyze_frame' %}", {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -384,9 +482,16 @@
                 },
                 body: JSON.stringify({ reset: true }),
             });
+            if (res.ok) {
+                const data = await res.json();
+                if (data.challenge) {
+                    renderChallenge(data.challenge);
+                }
+            }
             blinksEl.textContent = '0';
             labelEl.textContent = 'IDLE';
             confEl.textContent = '--';
+            statusEl.textContent = 'New randomized challenge generated.';
         });
 
         window.addEventListener('beforeunload', stopCamera);

@@ -10,6 +10,7 @@ Implements the repository's architecture using FakeCheck's existing stack
 
 import logging
 import os
+import secrets
 from functools import lru_cache
 
 import cv2
@@ -30,13 +31,26 @@ FACE_ROI_SIZE = 32
 RIGHT_EYE_POINTS = list(range(36, 42))
 LEFT_EYE_POINTS = list(range(42, 48))
 
-EYE_AR_THRESH = 0.23
+EYE_AR_THRESH = 0.25
 EYE_AR_OPEN_THRESH = 0.26
-EYE_AR_CONSEC_FRAMES = 2
+EYE_AR_CONSEC_FRAMES = 1
 EYE_AR_MAX_BLINK_FRAMES = 8
-BLINK_VALID_FRAMES = 25
-NO_FACE_RESET_FRAMES = 3
+BLINK_VALID_FRAMES = 30
+NO_FACE_RESET_FRAMES = 5
 DEFAULT_FACE_CONFIDENCE = 0.5
+
+# Randomized liveness challenges (ported from FakeCheck v1.1 challenge_response.py)
+ALLOWED_CHALLENGE_TYPES = ("left", "right", "up", "down", "blink", "smile")
+DEFAULT_CHALLENGE_LENGTH = 3
+CHALLENGE_PROMPTS = {
+    "left": "Turn Head Left",
+    "right": "Turn Head Right",
+    "up": "Look Up",
+    "down": "Look Down",
+    "blink": "Blink Naturally",
+    "smile": "Smile",
+}
+_SYSTEM_RANDOM = secrets.SystemRandom()
 
 
 class LivenessNet(nn.Module):
@@ -300,15 +314,94 @@ def _default_blink_state():
     }
 
 
-def analyze_frame_liveness(frame_bgr, blink_state=None):
+def generate_liveness_challenge(length=DEFAULT_CHALLENGE_LENGTH):
+    """Generate a randomized challenge sequence and nonce (FakeCheck v1.1 pattern)."""
+    count = max(1, min(int(length), len(ALLOWED_CHALLENGE_TYPES)))
+    sequence = list(_SYSTEM_RANDOM.sample(ALLOWED_CHALLENGE_TYPES, count))
+    return {
+        "nonce": secrets.token_urlsafe(16),
+        "sequence": sequence,
+        "current_index": 0,
+        "completed_steps": [],
+        "all_completed": False,
+    }
+
+
+def _compute_pose_metrics(landmarks):
+    """Extract normalized yaw, pitch, and smile ratios from 68-point landmarks."""
+    left_eye_center = np.mean(landmarks[RIGHT_EYE_POINTS], axis=0)
+    right_eye_center = np.mean(landmarks[LEFT_EYE_POINTS], axis=0)
+    eye_mid = (left_eye_center + right_eye_center) / 2.0
+    inter_ocular = max(1.0, float(np.linalg.norm(right_eye_center - left_eye_center)))
+
+    nose_tip = landmarks[30]
+    mouth_left = landmarks[48]
+    mouth_right = landmarks[54]
+    mouth_mid_y = float((mouth_left[1] + mouth_right[1]) / 2.0)
+
+    yaw_ratio = float((nose_tip[0] - eye_mid[0]) / inter_ocular)
+    v_span = max(1.0, mouth_mid_y - float(eye_mid[1]))
+    pitch_ratio = float((nose_tip[1] - eye_mid[1]) / v_span)
+    smile_ratio = float(np.linalg.norm(mouth_right - mouth_left) / inter_ocular)
+    return {
+        "yaw_ratio": yaw_ratio,
+        "pitch_ratio": pitch_ratio,
+        "smile_ratio": smile_ratio,
+    }
+
+
+def evaluate_challenge_step(landmarks, blinked_this_frame, active_challenge, baseline=None):
     """
-    Run single-frame face liveness + EAR blink detection (for real-time webcam mode).
-    Updates and returns blink_state alongside bounding box, EAR, and prediction.
+    Evaluate whether 68-point facial landmarks satisfy the active challenge
+    ('left', 'right', 'up', 'down', 'blink', or 'smile'), using both
+    absolute thresholds and relative deltas from the user's neutral baseline.
+    """
+    if active_challenge == "blink":
+        return bool(blinked_this_frame)
+
+    m = _compute_pose_metrics(landmarks)
+    yaw_ratio = m["yaw_ratio"]
+    pitch_ratio = m["pitch_ratio"]
+    smile_ratio = m["smile_ratio"]
+
+    base_yaw = baseline.get("yaw_ratio") if baseline else None
+    base_pitch = baseline.get("pitch_ratio") if baseline else None
+    base_smile = baseline.get("smile_ratio") if baseline else None
+
+    if active_challenge == "left":
+        return yaw_ratio > 0.12 or (base_yaw is not None and (yaw_ratio - base_yaw) > 0.10)
+    if active_challenge == "right":
+        return yaw_ratio < -0.12 or (base_yaw is not None and (yaw_ratio - base_yaw) < -0.10)
+    if active_challenge == "up":
+        return pitch_ratio < 0.46 or (base_pitch is not None and (pitch_ratio - base_pitch) < -0.07)
+    if active_challenge == "down":
+        return pitch_ratio > 0.65 or (base_pitch is not None and (pitch_ratio - base_pitch) > 0.07)
+    if active_challenge == "smile":
+        return smile_ratio >= 0.82 or (base_smile is not None and (smile_ratio - base_smile) >= 0.09)
+    return False
+
+
+def analyze_frame_liveness(frame_bgr, blink_state=None, challenge_state=None):
+    """
+    Run single-frame face liveness + EAR blink + randomized challenge detection.
+    Updates and returns blink_state and challenge_state alongside bounding box, EAR, and prediction.
     """
     state = _default_blink_state()
     if blink_state:
         state.update(blink_state)
     blink_state = state
+
+    if challenge_state is None:
+        challenge_state = generate_liveness_challenge()
+    else:
+        challenge_state = {
+            "nonce": challenge_state.get("nonce", ""),
+            "sequence": list(challenge_state.get("sequence", [])),
+            "current_index": int(challenge_state.get("current_index", 0)),
+            "completed_steps": list(challenge_state.get("completed_steps", [])),
+            "all_completed": bool(challenge_state.get("all_completed", False)),
+            "baseline": challenge_state.get("baseline"),
+        }
 
     frame = _resize_max_width(frame_bgr, width=600)
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
@@ -318,6 +411,7 @@ def analyze_frame_liveness(frame_bgr, blink_state=None):
     ear_left = None
     ear_right = None
     blinked_this_frame = False
+    landmarks = None
     if rects:
         blink_state["no_face_frames"] = 0
         rect = max(rects, key=lambda r: (r.right() - r.left()) * (r.bottom() - r.top()))
@@ -355,6 +449,21 @@ def analyze_frame_liveness(frame_bgr, blink_state=None):
     total_blinks = blink_state["total_left"] + blink_state["total_right"]
     boxes = detect_face_boxes(frame)
 
+    def _challenge_summary():
+        seq = challenge_state["sequence"]
+        idx = challenge_state["current_index"]
+        active = seq[idx] if (not challenge_state["all_completed"] and idx < len(seq)) else None
+        return {
+            "nonce": challenge_state["nonce"],
+            "sequence": seq,
+            "current_index": idx,
+            "current_challenge": active,
+            "current_prompt": CHALLENGE_PROMPTS.get(active, "All Challenges Completed") if active else "All Challenges Completed",
+            "completed_steps": challenge_state["completed_steps"],
+            "all_completed": challenge_state["all_completed"],
+            "prompts": CHALLENGE_PROMPTS,
+        }
+
     if not boxes:
         return {
             "face_detected": False,
@@ -370,6 +479,8 @@ def analyze_frame_liveness(frame_bgr, blink_state=None):
             "box": None,
             "model_trained": get_liveness_model()[1],
             "blink_state": blink_state,
+            "challenge_state": challenge_state,
+            "challenge": _challenge_summary(),
             "frame_width": frame.shape[1],
             "frame_height": frame.shape[0],
         }
@@ -380,17 +491,34 @@ def analyze_frame_liveness(frame_bgr, blink_state=None):
     face_roi = frame[start_y:end_y, start_x:end_x]
     fake_prob, real_prob, model_trained = score_face_roi(face_roi)
 
-    # Require both anti-spoof ROI score AND a recent natural blink to mark REAL
-    blink_verified = total_blinks >= 1 and blink_state["frames_since_blink"] <= BLINK_VALID_FRAMES
-    if real_prob >= 0.5 and blink_verified:
-        label = "REAL"
-        confidence = real_prob
-    elif real_prob >= 0.5 and not blink_verified:
-        label = "PENDING BLINK"
-        confidence = real_prob
-    else:
+    # Capture neutral baseline on the first valid face frame, then advance challenge steps
+    seq = challenge_state["sequence"]
+    if real_prob >= 0.5 and landmarks is not None and not challenge_state["all_completed"]:
+        if challenge_state.get("baseline") is None:
+            challenge_state["baseline"] = _compute_pose_metrics(landmarks)
+        idx = challenge_state["current_index"]
+        if idx < len(seq):
+            active = seq[idx]
+            if evaluate_challenge_step(
+                landmarks,
+                blinked_this_frame,
+                active,
+                baseline=challenge_state.get("baseline"),
+            ):
+                challenge_state["completed_steps"].append(active)
+                challenge_state["current_index"] = idx + 1
+                if challenge_state["current_index"] >= len(seq):
+                    challenge_state["all_completed"] = True
+
+    if real_prob < 0.5:
         label = "SPOOF"
         confidence = fake_prob
+    elif challenge_state["all_completed"]:
+        label = "REAL"
+        confidence = real_prob
+    else:
+        label = "CHALLENGE"
+        confidence = real_prob
 
     return {
         "face_detected": True,
@@ -403,10 +531,12 @@ def analyze_frame_liveness(frame_bgr, blink_state=None):
         "total_blinks": total_blinks,
         "left_blinks": blink_state["total_left"],
         "right_blinks": blink_state["total_right"],
-        "blink_verified": blink_verified,
+        "blink_verified": total_blinks >= 1,
         "box": [int(start_x), int(start_y), int(end_x), int(end_y)],
         "model_trained": model_trained,
         "blink_state": blink_state,
+        "challenge_state": challenge_state,
+        "challenge": _challenge_summary(),
         "frame_width": frame.shape[1],
         "frame_height": frame.shape[0],
     }
